@@ -11,7 +11,7 @@ Recall Studio is a Progressive Web App (PWA). Once it's online at an `https://` 
 | `sw.js` | The offline worker. It keeps the app on the device and plays saved lessons with no signal |
 | `manifest.webmanifest` | App name, icon and colors used when it's installed |
 | `course.json` | All lesson content: outlines, key ideas, flashcards, quizzes, questions |
-| `media/` | Lesson audio, about 52 MB |
+| `media/` | Lesson audio, about 62 MB |
 | `icons/` | App icons |
 
 ## Where it lives

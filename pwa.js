@@ -50,6 +50,9 @@
     const out = {};
     if (!("caches" in window) || !COURSE) return out;
     const c = await caches.open(MEDIA);
+    // Drop saved audio from older versions of the lessons (files that were since replaced).
+    const current = new Set(COURSE.lessons.map(L => abs(L.audio)));
+    await Promise.all((await c.keys()).filter(r => !current.has(r.url)).map(r => c.delete(r)));
     await Promise.all(COURSE.lessons.map(async L => { if (await c.match(abs(L.audio))) out[L.number] = true; }));
     return out;
   }
@@ -116,14 +119,14 @@
     el.innerHTML = `<div class="head"><div><span class="eyebrow" style="color:var(--accent)">Offline listening</span>
         <h3>${n === all ? "All lessons are saved on this device" : n ? `${n} of ${all} lessons saved on this device` : "Save lessons to listen without internet"}</h3></div>
         ${navigator.onLine ? "" : `<span class="offline-pill">Offline</span>`}</div>
-      <p>Each lesson's audio is about 13 MB. Saved lessons play anywhere, even with no signal. Flashcards, quizzes and notes always work offline.</p>
+      <p>Each lesson's audio is about 15 MB. Saved lessons play anywhere, even with no signal. Flashcards, quizzes and notes always work offline.</p>
       <div class="dl-list">${COURSE.lessons.map(L => {
         const p = busy[L.number];
         return `<div class="dl"><div><b>Lesson ${L.number}: ${esc(L.title)}</b>
           <small>${p != null ? `Saving… ${Math.round(p*100)}%` : saved[L.number] ? `<span class="ok">✓ Saved on this device</span>` : "Not saved"}</small>
           ${p != null ? `<div class="bar"><i style="width:${Math.round(p*100)}%"></i></div>` : ""}</div>
           ${p != null ? "" : saved[L.number] ? `<button class="btn small" data-pwa="remove" data-n="${L.number}">Remove</button>` : `<button class="btn small" data-pwa="save" data-n="${L.number}">Save</button>`}</div>`; }).join("")}</div>
-      ${n < all ? `<div class="row"><button class="btn primary small" data-pwa="saveall">Save all lessons (about 52 MB)</button></div>` : ""}`;
+      ${n < all ? `<div class="row"><button class="btn primary small" data-pwa="saveall">Save all lessons (about 62 MB)</button></div>` : ""}`;
   }
 
   /* ---------- Listen tab addition ---------- */
@@ -133,7 +136,7 @@
     if (!el) { el = document.createElement("div"); el.id = "pwa-listen"; pane.children[1]?.after(el); }
     const L = lessonOf(ui.lesson), saved = (await savedSet())[L.number], p = busy[L.number];
     el.innerHTML = `<div class="dl"><div><b>${saved ? "Saved for offline listening" : "Listen without internet"}</b>
-        <small>${p != null ? `Saving… ${Math.round(p*100)}%` : saved ? `<span class="ok">✓ This lesson's audio is on this device</span>` : "Save this lesson's audio (about 13 MB) to play it with no signal."}</small>
+        <small>${p != null ? `Saving… ${Math.round(p*100)}%` : saved ? `<span class="ok">✓ This lesson's audio is on this device</span>` : "Save this lesson's audio (about 15 MB) to play it with no signal."}</small>
         ${p != null ? `<div class="bar"><i style="width:${Math.round(p*100)}%"></i></div>` : ""}</div>
         ${p != null ? "" : saved ? `<button class="btn small" data-pwa="remove" data-n="${L.number}">Remove</button>` : `<button class="btn small primary" data-pwa="save" data-n="${L.number}">Save</button>`}</div>
       ${!navigator.onLine && !saved ? `<p class="offline-note" style="margin-top:8px">You're offline and this lesson isn't saved, so the audio can't play right now. The key ideas, flashcards, quiz and reflection questions still work.</p>` : ""}`;
