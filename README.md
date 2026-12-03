@@ -14,23 +14,18 @@ Recall Studio is a Progressive Web App (PWA). Once it's online at an `https://` 
 | `media/` | Lesson audio, about 52 MB |
 | `icons/` | App icons |
 
-## Put it online (pick one)
+## Where it lives
 
-Any static web host works, as long as it uses **https**. Installing and offline mode only work over https.
+- **Live app:** https://ariliglm-sketch.github.io/recall-studio/
+- **Source:** https://github.com/ariliglm-sketch/recall-studio (GitHub Pages serves the `main` branch, root folder)
 
-**Netlify Drop (easiest, no setup)**
-1. Go to https://app.netlify.com/drop and sign in or create a free account.
-2. Drag this whole `recall-studio-app` folder onto the page.
-3. You get an address like `https://something.netlify.app`. Rename it in **Site settings**, or connect your own domain.
-4. To update the app later, drag the folder onto the site's **Deploys** page.
+To publish a change, commit it and push. GitHub rebuilds the site in about a minute:
 
-**GitHub Pages**
-1. Create a repository and upload the contents of this folder.
-2. In **Settings → Pages**, publish from the `main` branch, root folder.
-3. The app is then at `https://<your-account>.github.io/<repository>/`.
+```bash
+git add -A && git commit -m "Describe the change" && git push
+```
 
-**Your organization's web server**
-Upload the folder to any https location, for example `https://example.org/recall/`. No server code is needed.
+The folder also works on any other static https host, such as Netlify or an organization's own web server. Installing and offline mode only work over https.
 
 ## Install it on a phone
 
