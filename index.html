@@ -322,7 +322,10 @@ kbd { font-family: var(--f-mono); font-size: 11px; border: 1px solid var(--line)
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-const KEY = "recall-studio-course-v2";
+// Progress is stored per subject. "theology" keeps the original key so existing progress carries over.
+const BASEKEY = "recall-studio-course-v2";
+const keyFor = id => id === "theology" ? BASEKEY : BASEKEY + "-" + id;
+let KEY = BASEKEY;
 const STUDY_TABS = [["listen","Listen"],["ideas","Key ideas"],["cards","Flashcards"],["quiz","Quiz"],["reflect","Reflect"]];
 const tabsFor = () => P.mode === "class" ? [["teach","Teach"], ...STUDY_TABS] : [...STUDY_TABS, ["teach","Teach"]];
 const GRADES = [["Again","see it soon",0],["Hard","stay in box",1],["Good","move up 1",2],["Easy","move up 2",3]];
@@ -332,7 +335,7 @@ const shuffle = a => { a = a.slice(); for (let i = a.length-1; i > 0; i--) { con
 const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = s/3600|0, m = (s%3600)/60|0, x = s%60; return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(x).padStart(2,"0"); };
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); }
 
-let COURSE = null;
+let CATALOG = null, COURSE = null, SUBJ = null;
 let P = loadP();
 let ui = { lesson: null, tab: "listen", idea: 0, session: null, quiz: null, videoUrl: null };
 const audio = $("#audio");
@@ -348,6 +351,13 @@ function LP(n) {
   return p;
 }
 const lessonOf = n => COURSE.lessons.find(l => l.number === n);
+const LH = n => "#" + SUBJ + "/lesson-" + n;           // link to a lesson in the current subject
+function useSubject(id) {
+  if (SUBJ === id) return;
+  const mode = P.mode;
+  SUBJ = id; COURSE = CATALOG.subjects.find(s => s.id === id); KEY = keyFor(id);
+  P = loadP(); P.mode = mode; ui.lesson = null;
+}
 function stats(n) {
   const L = lessonOf(n), p = LP(n);
   const listen = L.outline.length ? Object.keys(p.heard).length / L.outline.length : 0;
@@ -372,9 +382,53 @@ const LOGO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"
 
 /* ---------- Routing ---------- */
 function route() {
-  const m = location.hash.match(/^#lesson-(\d+)$/);
-  const n = m ? +m[1] : null;
+  const h = decodeURIComponent(location.hash.slice(1));
+  const legacy = h.match(/^lesson-(\d+)$/);                 // links from before there were subjects
+  if (legacy) { history.replaceState(null, "", "#theology/lesson-" + legacy[1]); return route(); }
+  const m = h.match(/^([a-z0-9-]+)(?:\/lesson-(\d+))?$/);
+  const subj = m && CATALOG.subjects.find(s => s.id === m[1]);
+  if (!subj) { if (CATALOG.subjects.length === 1) { useSubject(CATALOG.subjects[0].id); renderHome(); } else renderLibrary(); return; }
+  useSubject(subj.id);
+  const n = m[2] ? +m[2] : null;
   if (n && lessonOf(n)) openLesson(n); else renderHome();
+}
+
+/* ---------- Library (all subjects) ---------- */
+function subjectStats(id) {
+  const keep = SUBJ, lesson = ui.lesson;
+  useSubject(id);
+  const all = COURSE.lessons.map(l => stats(l.number));
+  const out = { pct: Math.round(all.reduce((a,x) => a + x.pct, 0) / all.length), done: all.filter(x => x.done).length, started: all.some(x => x.pct > 0), last: P.last };
+  if (keep) useSubject(keep); ui.lesson = lesson;
+  return out;
+}
+function renderLibrary() {
+  ui.lesson = null;
+  const rows = CATALOG.subjects.map(s => ({ s, st: subjectStats(s.id) }));
+  const lessons = CATALOG.subjects.reduce((a,s) => a + s.lessons.length, 0);
+  const resume = rows.filter(r => r.st.started && r.st.done < r.s.lessons.length)[0];
+  $("#band").innerHTML = `
+    <div class="brandrow"><a class="brand" href="#">${LOGO} Recall Studio</a>${modeSwitch()}</div>
+    <div class="hero">
+      <div>
+        <div class="eyebrow">${esc(CATALOG.publisher || "")} · ${CATALOG.subjects.length} subjects · ${lessons} lessons</div>
+        <h1>Your library</h1>
+        <p class="lede">${esc(CATALOG.summary || "")}</p>
+        ${resume ? `<div class="row" style="margin-top:20px"><a class="btn gold" href="#${resume.s.id}${resume.st.last ? "/lesson-" + resume.st.last : ""}">Continue ${esc(resume.s.title)}</a></div>` : ""}
+      </div>
+    </div>`;
+  $("#view").innerHTML = `
+    <div class="section-h"><h2>Subjects</h2></div>
+    <div class="path">${rows.map(({ s, st }, i) => `
+      <a class="lcard ${st.done === s.lessons.length ? "done" : st.pct > 0 ? "started" : ""}" href="#${s.id}" style="text-decoration:none;color:inherit">
+        <span class="lnum">${i + 1}</span>
+        <span class="lbody"><span class="eyebrow muted">${s.lessons.length} ${s.lessons.length === 1 ? "lesson" : "lessons"} · ${st.done} complete</span>
+          <h3>${esc(s.title)}</h3><p>${esc(s.summary)}</p>
+          <span class="pips">${s.lessons.map(l => `<span class="pip">${l.number}. ${esc(l.title)}</span>`).join("")}</span></span>
+        <span class="lside">${ring(st.pct, 58, 5, "var(--accent)", "var(--sunken)", true, "var(--fg)")}<span>${st.started ? "Continue" : "Open"}</span></span>
+      </a>`).join("")}</div>
+    <p class="credit">Lesson audio, video and source material by ${esc(CATALOG.publisher || "Third Millennium Ministries")}. Find more free resources at <a href="https://thirdmill.org" target="_blank" rel="noopener">thirdmill.org</a>. Study notes, flashcards and quizzes in this app are summaries written for review.</p>`;
+  hidePlayer();
 }
 window.addEventListener("hashchange", route);
 
@@ -386,7 +440,7 @@ function renderHome() {
   const next = COURSE.lessons.find((l,i) => !all[i].done) || COURSE.lessons[0];
   const started = all.some(x => x.pct > 0);
   $("#band").innerHTML = `
-    <div class="brandrow"><a class="brand" href="#">${LOGO} Recall Studio</a>${modeSwitch()}</div>
+    <div class="brandrow">${CATALOG.subjects.length > 1 ? `<a class="crumb" href="#">← All subjects</a>` : `<a class="brand" href="#">${LOGO} Recall Studio</a>`}${modeSwitch()}</div>
     <div class="hero">
       <div>
         <div class="eyebrow">${esc(COURSE.publisher)} · ${COURSE.lessons.length} lessons</div>
@@ -394,8 +448,8 @@ function renderHome() {
         <p class="lede">${esc(COURSE.summary)}</p>
         <div class="row" style="margin-top:20px">
           ${P.mode === "class"
-            ? `<a class="btn gold" href="#lesson-${next.number}">Plan Lesson ${next.number}</a><button class="btn" data-act="present" data-n="${next.number}" style="background:transparent;color:var(--band-fg);border-color:rgba(255,255,255,.3)">Present Lesson ${next.number}</button>`
-            : `<a class="btn gold" href="#lesson-${next.number}">${started ? "Continue" : "Start"} with Lesson ${next.number}</a>`}
+            ? `<a class="btn gold" href="${LH(next.number)}">Plan Lesson ${next.number}</a><button class="btn" data-act="present" data-n="${next.number}" style="background:transparent;color:var(--band-fg);border-color:rgba(255,255,255,.3)">Present Lesson ${next.number}</button>`
+            : `<a class="btn gold" href="${LH(next.number)}">${started ? "Continue" : "Start"} with Lesson ${next.number}</a>`}
         </div>
       </div>
       <div class="hero-side">${ring(overall, 120, 9, "var(--gold)", "rgba(255,255,255,.14)", true, "var(--band-fg)")}<span class="ring-label">course progress</span></div>
@@ -404,7 +458,7 @@ function renderHome() {
     <div class="section-h"><h2>Lessons</h2><span class="muted num">${all.filter(x=>x.done).length} of ${all.length} complete</span></div>
     <div class="path">${COURSE.lessons.map((l,i) => {
       const s = all[i];
-      return `<a class="lcard ${s.done?"done":s.pct>0?"started":""}" href="#lesson-${l.number}" style="text-decoration:none;color:inherit">
+      return `<a class="lcard ${s.done?"done":s.pct>0?"started":""}" href="${LH(l.number)}" style="text-decoration:none;color:inherit">
         <span class="lnum">${s.done ? "✓" : l.number}</span>
         <span class="lbody"><span class="eyebrow muted">Lesson ${l.number}${l.minutes ? ` · about ${l.minutes} min` : ""}</span>
           <h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p>
@@ -451,7 +505,7 @@ function renderLessonBand() {
   const L = lessonOf(ui.lesson), s = stats(ui.lesson), p = LP(ui.lesson);
   const idx = COURSE.lessons.indexOf(L);
   $("#band").innerHTML = `
-    <div class="brandrow"><a class="crumb" href="#">← ${esc(COURSE.title)}</a>${modeSwitch()}</div>
+    <div class="brandrow"><a class="crumb" href="#${SUBJ}">← ${esc(COURSE.title)}</a>${modeSwitch()}</div>
     <div class="hero lesson-hero">
       <div><div class="eyebrow">Lesson ${L.number} of ${COURSE.lessons.length}</div><h1>${esc(L.title)}</h1>
         <div class="hero-stats num">
@@ -473,8 +527,8 @@ function renderTab() {
     <div class="tabs" role="tablist">${tabsFor().map(([k,label]) => `<button role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${ui.tab===k}"><span class="dot ${doneMap[k]?"on":""}"></span>${label}</button>`).join("")}</div>
     <section class="panel" id="pane" role="tabpanel" aria-labelledby="tab-${ui.tab}"></section>
     <div class="row" style="justify-content:space-between">
-      ${prev ? `<a class="btn small" href="#lesson-${prev.number}">← Lesson ${prev.number}: ${esc(prev.title)}</a>` : "<span></span>"}
-      ${next ? `<a class="btn small" href="#lesson-${next.number}">Lesson ${next.number}: ${esc(next.title)} →</a>` : `<a class="btn small" href="#">Back to the course</a>`}
+      ${prev ? `<a class="btn small" href="${LH(prev.number)}">← Lesson ${prev.number}: ${esc(prev.title)}</a>` : "<span></span>"}
+      ${next ? `<a class="btn small" href="${LH(next.number)}">Lesson ${next.number}: ${esc(next.title)} →</a>` : `<a class="btn small" href="#${SUBJ}">Back to the course</a>`}
     </div>`;
   ({ teach: renderTeach, listen: renderListen, ideas: renderIdeas, cards: renderCards, quiz: renderQuiz, reflect: renderReflect })[ui.tab]();
 }
@@ -571,7 +625,7 @@ function buildSlides(L) {
 }
 let PR = null;
 function openPresenter(n, at) {
-  if (location.hash !== "#lesson-" + n) { history.replaceState(null, "", "#lesson-" + n); }
+  if (location.hash !== LH(n)) { history.replaceState(null, "", LH(n)); }
   if (ui.lesson !== n) openLesson(n);
   const L = lessonOf(n), slides = buildSlides(L);
   let i = 0; if (at) i = Math.max(0, slides.findIndex(s => s.at === at));
@@ -831,7 +885,7 @@ function playAudio() { const v = document.getElementById("video"); if (v) v.paus
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   const a = t.dataset.act;
-  if (a === "mode") { P.mode = t.dataset.mode; saveP(); if (ui.lesson) { renderLessonBand(); renderTab(); } else renderHome(); toast(P.mode === "class" ? "Teaching mode: plans and presenter first" : "Self study mode"); return; }
+  if (a === "mode") { P.mode = t.dataset.mode; saveP(); if (ui.lesson) { renderLessonBand(); renderTab(); } else route(); toast(P.mode === "class" ? "Teaching mode: plans and presenter first" : "Self study mode"); return; }
   if (a === "present") { openPresenter(+t.dataset.n, t.dataset.at); return; }
   if (a === "playseg") { const L = lessonOf(ui.lesson); playSegment(L, segments(L)[+t.dataset.k]); return; }
   if (a === "copyplan") { copyPlan(); return; }
@@ -901,8 +955,8 @@ document.addEventListener("keydown", e => {
 
 /* ---------- Boot ---------- */
 fetch("course.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(c => {
-  COURSE = c;
-  COURSE.lessons.forEach(l => { const last = l.outline[l.outline.length-1]; l.minutes = last ? Math.round((last.sec + 90) / 60) : null; });
+  CATALOG = c.subjects ? c : { title: c.title, subjects: [{ id: "theology", ...c }] };
+  CATALOG.subjects.forEach(s => s.lessons.forEach(l => { const last = l.outline[l.outline.length-1]; l.minutes = last ? Math.round((last.sec + 90) / 60) : null; }));
   route();
 }).catch(() => { $("#view").innerHTML = `<div class="loading">The course couldn't load. Refresh the page to try again.</div>`; $("#band").innerHTML = `<div class="brandrow"><span class="brand">${LOGO} Recall Studio</span></div>`; });
 </script>
