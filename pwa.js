@@ -124,12 +124,17 @@
   async function paintOfflineCard() {
     const el = document.getElementById("pwa-offline"); if (!el || !CATALOG) return;
     if (!("caches" in window)) { el.remove(); return; }
-    const list = shownLessons(), multi = new Set(list.map(x => x.S.id)).size > 1;
-    const saved = await savedSet(), n = list.filter(x => saved[x.L.audio]).length, all = list.length;
+    let list = shownLessons();
+    const multi = new Set(list.map(x => x.S.id)).size > 1;
+    const saved = await savedSet();
+    // The library lists only what's already on the device; each subject page offers its own lessons to save.
+    if (multi) list = list.filter(x => saved[x.L.audio] || busy[x.L.audio] != null);
+    const n = list.filter(x => saved[x.L.audio]).length, all = multi ? n : list.length;
     el.innerHTML = `<div class="head"><div><span class="eyebrow" style="color:var(--accent)">Offline listening</span>
-        <h3>${n === all ? "All lessons are saved on this device" : n ? `${n} of ${all} lessons saved on this device` : "Save lessons to listen without internet"}</h3></div>
+        <h3>${multi ? (n ? `${n} ${n === 1 ? "lesson" : "lessons"} saved on this device` : "Save lessons to listen without internet")
+          : n === all ? "All lessons are saved on this device" : n ? `${n} of ${all} lessons saved on this device` : "Save lessons to listen without internet"}</h3></div>
         ${navigator.onLine ? "" : `<span class="offline-pill">Offline</span>`}</div>
-      <p>Each lesson's audio is about 15 to 25 MB. Saved lessons play anywhere, even with no signal. Flashcards, quizzes and notes always work offline.</p>
+      <p>Each lesson's audio is about 15 to 25 MB. Saved lessons play anywhere, even with no signal. Flashcards, quizzes and notes always work offline.${multi ? " Open a subject to save its lessons." : ""}</p>
       <div class="dl-list">${list.map(({ L, S }) => {
         const p = busy[L.audio];
         return `<div class="dl"><div><b>${multi ? esc(S.title) + " · " : ""}Lesson ${L.number}: ${esc(L.title)}</b>
