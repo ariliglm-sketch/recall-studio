@@ -11,13 +11,14 @@ Recall Studio is a Progressive Web App (PWA). Once it's online at an `https://` 
 | `sw.js` | The offline worker. It keeps the app on the device and plays saved lessons with no signal |
 | `manifest.webmanifest` | App name, icon and colors used when it's installed |
 | `course.json` | All lesson content: outlines, key ideas, flashcards, quizzes, questions |
-| `media/` | Lesson audio, about 125 MB |
+| `media/` | Audio for the first 8 lessons (Building Your Theology, Apostles' Creed 1–4), about 150 MB |
 | `icons/` | App icons |
 
 ## Where it lives
 
 - **Live app:** https://ariliglm-sketch.github.io/recall-studio/
 - **Source:** https://github.com/ariliglm-sketch/recall-studio (GitHub Pages serves the `main` branch, root folder)
+- **Audio storage:** a GitHub Pages site holds at most about 1 GB, so the rest of the lesson audio lives in three companion repos on the same account, each published the same way: `recall-studio-audio-1`, `recall-studio-audio-2` and `recall-studio-audio-3`. Their files sit in a `media/` folder, and `course.json` points to them with paths like `../recall-studio-audio-2/media/WeBelieveInGod.Lesson1.m4a`. Because all four sites share the address `ariliglm-sketch.github.io`, offline saving works for every lesson.
 
 To publish a change, commit it and push. GitHub rebuilds the site in about a minute:
 
